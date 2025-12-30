@@ -1,0 +1,10 @@
+/** @type {import('tailwindcss').Config} */
+module.exports = {
+  content: [
+    './src/**/*.{js,ts,jsx,tsx}', // ou app au lieu de src selon ta structure
+  ],
+  theme: {
+    extend: {},
+  },
+  plugins: [],
+};

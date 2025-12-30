@@ -1,0 +1,12 @@
+import Navbar from '@/components/Navbar'; // ajuste selon ton chemin
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="fr">
+      <body className="bg-gray-100">
+        <Navbar /> {/* ici la navbar globale */}
+        {children}
+      </body>
+    </html>
+  );
+}

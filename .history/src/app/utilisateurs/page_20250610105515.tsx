@@ -1,0 +1,349 @@
+"use client";
+import { collection, getDocs } from "firebase/firestore";
+import { useEffect, useState } from "react";
+import SidebarLayout from "../components/SidebarLayout";
+import { firebasestore,firebaseAuth } from "../services/firebase";
+import { createUserWithEmailAndPassword } from "firebase/auth";
+
+interface User {
+  id: string;
+  name?: string;
+  email?: string;
+  role?: string;
+  joinDate?: string;
+  status?: string;
+  photoURL?: string;
+}
+interface NewUserForm {
+  name: string;
+  email: string;
+  password: string;
+  role: string;
+}
+const UserAvatar = ({ name, photoURL, size = 10 }: { name?: string; photoURL?: string; size?: number }) => {
+  const safeName = name || "Anonymous";
+  const initials = safeName
+    .split(' ')
+    .filter(part => part && part.length > 0)
+    .map(part => part[0].toUpperCase())
+    .join('')
+    .slice(0, 2);
+
+  const colors = [
+    'from-purple-500 to-pink-500',
+    'from-blue-500 to-teal-500',
+    'from-green-500 to-emerald-500',
+    'from-yellow-500 to-amber-500',
+    'from-red-500 to-orange-500',
+    'from-indigo-500 to-blue-500',
+    'from-pink-500 to-rose-500'
+  ];
+  const hash = safeName.split('').reduce((acc, char) => char.charCodeAt(0) + acc, 0);
+  const bgGradient = colors[hash % colors.length];
+
+  return (
+    <div className={`w-${size} h-${size} rounded-full flex items-center justify-center overflow-hidden`}>
+      {photoURL ? (
+        <img 
+          src={photoURL} 
+          alt={safeName} 
+          className="w-full h-full object-cover"
+          onError={(e) => {
+            const target = e.target as HTMLImageElement;
+            target.style.display = 'none';
+            const fallback = target.nextElementSibling as HTMLDivElement;
+            if (fallback) fallback.classList.remove('hidden');
+          }}
+        />
+      ) : null}
+      <div className={`${photoURL ? 'hidden' : ''} bg-gradient-to-r ${bgGradient} w-full h-full flex items-center justify-center text-white font-semibold`}>
+        {initials}
+      </div>
+    </div>
+  );
+};
+
+export default function UsersPage() {
+  const [users, setUsers] = useState<User[]>([]);
+  const [selectedRole, setSelectedRole] = useState<string>("");
+  const [searchTerm, setSearchTerm] = useState<string>("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchUsers = async () => {
+      try {
+        setLoading(true);
+        setError(null);
+        const snapshot = await getDocs(collection(firebasestore, "users"));
+        const data = snapshot.docs.map(doc => ({
+          id: doc.id,
+          name: doc.data().name || "Inconnu",
+          email: doc.data().email || "Aucun email",
+          role: doc.data().role || "Non défini",
+          joinDate: doc.data().joinDate || "Date inconnue",
+          status: doc.data().status || "Inactif",
+          photoURL: doc.data().photoURL
+        })) as User[];
+        setUsers(data);
+      } catch (err) {
+        console.error("Erreur de chargement:", err);
+        setError("Échec du chargement des utilisateurs");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchUsers();
+  }, []);
+
+  const filteredUsers = users.filter(user => {
+    const matchesRole = selectedRole 
+      ? (user.role || "").toLowerCase() === selectedRole.toLowerCase() 
+      : true;
+    const matchesSearch = searchTerm 
+      ? (user.name || "").toLowerCase().includes(searchTerm.toLowerCase()) || 
+        (user.email || "").toLowerCase().includes(searchTerm.toLowerCase())
+      : true;
+    return matchesRole && matchesSearch;
+  });
+
+  if (loading) {
+    return (
+      <SidebarLayout>
+        <div className="flex justify-center items-center h-full">
+          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-purple-500"></div>
+        </div>
+      </SidebarLayout>
+    );
+  }
+
+  if (error) {
+    return (
+      <SidebarLayout>
+        <div className="flex justify-center items-center h-full">
+          <div className="text-red-400 text-center p-6 bg-red-900/20 rounded-xl">
+            <svg className="w-12 h-12 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            <p className="text-xl font-medium">{error}</p>
+            <button 
+              onClick={() => window.location.reload()}
+              className="mt-4 px-4 py-2 bg-purple-600 rounded-lg hover:bg-purple-700 transition-colors"
+            >
+              Réessayer
+            </button>
+          </div>
+        </div>
+      </SidebarLayout>
+    );
+  }
+
+  return (
+    <SidebarLayout>
+      <div className="p-6">
+        <div className="bg-gradient-to-br from-purple-900/40 to-lavender-900/30 p-6 rounded-xl shadow-2xl">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+            <div>
+              <h1 className="text-3xl font-bold text-white">
+                Gestion des utilisateurs
+              </h1>
+              <p className="text-purple-300 mt-2">
+                {filteredUsers.length} {filteredUsers.length > 1 ? 'utilisateurs trouvés' : 'utilisateur trouvé'}
+              </p>
+            </div>
+            <button className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg transition-all shadow-md hover:shadow-lg flex items-center whitespace-nowrap">
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+              </svg>
+              Nouvel utilisateur
+            </button>
+          </div>
+
+          <div className="flex flex-col md:flex-row gap-4 mb-8">
+            <div className="relative flex-1">
+              <input
+                type="text"
+                placeholder="Rechercher par nom ou email..."
+                className="w-full bg-[#2a0d4d] border border-purple-900/50 rounded-lg py-2 px-4 pl-10 text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+              <svg
+                className="w-5 h-5 text-purple-400 absolute left-3 top-2.5"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+                />
+              </svg>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={() => setSelectedRole("")}
+                className={`px-4 py-2 rounded-lg transition-all ${
+                  !selectedRole 
+                    ? "bg-gradient-to-r from-purple-600 to-pink-600 shadow-md" 
+                    : "bg-[#2a0d4d] hover:bg-[#3a1a5e]"
+                }`}
+              >
+                Tous
+              </button>
+              <button
+                onClick={() => setSelectedRole("admin")}
+                className={`px-4 py-2 rounded-lg transition-all ${
+                  selectedRole === "admin" 
+                    ? "bg-gradient-to-r from-purple-600 to-pink-600 shadow-md" 
+                    : "bg-[#2a0d4d] hover:bg-[#3a1a5e]"
+                }`}
+              >
+                Admins
+              </button>
+              <button
+                onClick={() => setSelectedRole("expediteur")}
+                className={`px-4 py-2 rounded-lg transition-all ${
+                  selectedRole === "expediteur" 
+                    ? "bg-gradient-to-r from-purple-600 to-pink-600 shadow-md" 
+                    : "bg-[#2a0d4d] hover:bg-[#3a1a5e]"
+                }`}
+              >
+                Expéditeurs
+              </button>
+              <button
+                onClick={() => setSelectedRole("livreur")}
+                className={`px-4 py-2 rounded-lg transition-all ${
+                  selectedRole === "livreur" 
+                    ? "bg-gradient-to-r from-purple-600 to-pink-600 shadow-md" 
+                    : "bg-[#2a0d4d] hover:bg-[#3a1a5e]"
+                }`}
+              >
+                Livreurs
+              </button>
+              <button
+                onClick={() => setSelectedRole("destinataire")}
+                className={`px-4 py-2 rounded-lg transition-all ${
+                  selectedRole === "destinataire" 
+                    ? "bg-gradient-to-r from-purple-600 to-pink-600 shadow-md" 
+                    : "bg-[#2a0d4d] hover:bg-[#3a1a5e]"
+                }`}
+              >
+                Destinataires
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl shadow-lg">
+            <table className="min-w-full bg-[#1e0a33] text-white rounded-xl overflow-hidden">
+              <thead>
+                <tr className="bg-gradient-to-r from-purple-900 to-[#4b0a7c]">
+                  <th className="p-4 text-left font-semibold text-purple-100">Utilisateur</th>
+                  <th className="p-4 text-left font-semibold text-purple-100">Email</th>
+                  <th className="p-4 text-left font-semibold text-purple-100">Rôle</th>
+                  <th className="p-4 text-left font-semibold text-purple-100">Date d'inscription</th>
+                  <th className="p-4 text-left font-semibold text-purple-100">Statut</th>
+                  <th className="p-4 text-left font-semibold text-purple-100">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredUsers.length > 0 ? (
+                  filteredUsers.map((user, index) => (
+                    <tr 
+                      key={user.id} 
+                      className={`border-t border-purple-900/30 ${
+                        index % 2 === 0 ? 'bg-[#1e0a33]' : 'bg-[#250d40]'
+                      } hover:bg-[#3a1a5e] transition-all duration-200`}
+                    >
+                      <td className="p-4">
+                        <div className="flex items-center">
+                          <div className="mr-3">
+                            <UserAvatar name={user.name} photoURL={user.photoURL} size={10} />
+                          </div>
+                          <div>
+                            <div className="font-medium">{user.name}</div>
+                            <div className="text-purple-300 text-sm">ID: {user.id.substring(0, 8)}...</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="p-4 truncate max-w-xs" title={user.email}>
+                        {user.email}
+                      </td>
+                      <td className="p-4">
+                        <span className={`px-3 py-1 rounded-full text-sm font-medium ${
+                          user.role?.toLowerCase() === 'admin' ? 'bg-purple-900/40 text-purple-300' :
+                          user.role?.toLowerCase() === 'livreur' ? 'bg-blue-900/40 text-blue-300' :
+                          user.role?.toLowerCase() === 'expéditeur' ? 'bg-green-900/40 text-green-300' :
+                          'bg-pink-900/40 text-pink-300'
+                        }`}>
+                          {user.role}
+                        </span>
+                      </td>
+                      <td className="p-4 text-purple-300 text-sm">
+                        {user.joinDate}
+                      </td>
+                      <td className="p-4">
+                        <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${
+                          user.status === 'Actif' ? 'bg-green-900/40 text-green-300' :
+                          user.status === 'Inactif' ? 'bg-red-900/40 text-red-300' :
+                          'bg-yellow-900/40 text-yellow-300'
+                        }`}>
+                          {user.status}
+                        </span>
+                      </td>
+                      <td className="p-4">
+                        <div className="flex space-x-2">
+                          <button 
+                            className="text-purple-300 hover:text-white p-1 rounded-md hover:bg-purple-900/30 transition-colors"
+                            title="Voir détails"
+                          >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                            </svg>
+                          </button>
+                          <button 
+                            className="text-blue-300 hover:text-white p-1 rounded-md hover:bg-blue-900/30 transition-colors"
+                            title="Modifier"
+                          >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                            </svg>
+                          </button>
+                          <button 
+                            className="text-red-300 hover:text-white p-1 rounded-md hover:bg-red-900/30 transition-colors"
+                            title="Supprimer"
+                          >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={6} className="p-8 text-center">
+                      <div className="flex flex-col items-center justify-center text-purple-300">
+                        <svg className="w-16 h-16 mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+                        </svg>
+                        <p className="text-xl">Aucun utilisateur trouvé</p>
+                        <p className="mt-2">Essayez de modifier vos filtres ou créez un nouvel utilisateur</p>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </SidebarLayout>
+  );
+}
